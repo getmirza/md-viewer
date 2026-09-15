@@ -14,13 +14,13 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-net"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}.entrypoints=web"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}.rule=Host(`${VIEWER_DOMAIN:-view.uln.me}`)"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}-secure.entrypoints=websecure"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}-secure.rule=Host(`${VIEWER_DOMAIN:-view.uln.me}`)"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}-secure.tls=true"
-      - "traefik.http.routers.${VIEWER_PROJECT_NAME:-uln-md-viewer}-secure.tls.certresolver=letsencrypt"
-      - "traefik.http.services.${VIEWER_PROJECT_NAME:-uln-md-viewer}.loadbalancer.server.port=80"
+      - "traefik.http.middlewares.viewer-strip-prefix.stripprefix.prefixes=/view"
+      - "traefik.http.routers.viewer-public.entrypoints=websecure"
+      - "traefik.http.routers.viewer-public.rule=Host(`getmirza.ir`) && PathPrefix(`/view`)"
+      - "traefik.http.routers.viewer-public.middlewares=viewer-strip-prefix"
+      - "traefik.http.routers.viewer-public.tls=true"
+      - "traefik.http.routers.viewer-public.tls.certresolver=letsencrypt"
+      - "traefik.http.services.viewer-public.loadbalancer.server.port=80"
 
 networks:
   traefik-net:

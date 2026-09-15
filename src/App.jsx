@@ -9,7 +9,7 @@ import { MarkdownViewer } from './MarkdownViewer';
 import '@fontsource-variable/vazirmatn';
 
 const USSO_LOGIN_URL =
-  import.meta.env.VITE_USSO_LOGIN_URL || 'https://usso.uln.me/login';
+  import.meta.env.VITE_USSO_LOGIN_URL || 'https://sso.getmirza.ir/login';
 
 function isAllowedUrl(raw) {
   try {
@@ -18,7 +18,7 @@ function isAllowedUrl(raw) {
     // Viewer has no Media API credentials — it only fetches the given URL.
     // Accept Media HTTPS URLs (and other uln.me hosts). Reject bare storage
     // credential leaks when possible by preferring media.uln.me.
-    return u.hostname.endsWith('.uln.me');
+    return u.hostname === 'getmirza.ir' || u.hostname.endsWith('.getmirza.ir');
   } catch {
     return false;
   }
