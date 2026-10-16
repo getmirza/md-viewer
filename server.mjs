@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { marked } from 'marked';
 
+import { TRACE_ID_HEADER, resolveTraceId } from './trace.mjs';
+
 const root = fileURLToPath(new URL('./dist/', import.meta.url));
 const port = Number(process.env.PORT || 80);
 const publicHosts = new Set(['getmirza.ir', 'www.getmirza.ir']);
@@ -36,8 +38,9 @@ export function renderArticle(content, url) {
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><meta name="description" content="${safeTitle}"><meta property="og:title" content="${safeTitle}"><meta property="og:type" content="article"></head><body><main><article><header><h1>${safeTitle}</h1><p><a href="${safeSource}">Mirza</a></p></header>${body}</article></main></body></html>`;
 }
 
-async function articleResponse(url) {
-  const response = await fetch(url);
+async function articleResponse(url, traceId) {
+  // `url` is always one of publicHosts (Mirza), so the trace id may be forwarded.
+  const response = await fetch(url, { headers: { [TRACE_ID_HEADER]: traceId } });
   if (!response.ok) return null;
   return renderArticle(await response.text(), url);
 }
@@ -66,12 +69,14 @@ function contentType(extension) {
   return ({ '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' })[extension] || 'text/html; charset=utf-8';
 }
 
-async function handleRequest(request, response) {
+export async function handleRequest(request, response) {
+  const traceId = resolveTraceId(request.headers[TRACE_ID_HEADER]);
+  response.setHeader(TRACE_ID_HEADER, traceId);
   try {
     const requestUrl = new URL(request.url, 'http://localhost');
     const source = sourceUrl(requestUrl.searchParams.get('url'));
     if (source && crawlerPattern.test(request.headers['user-agent'] || '')) {
-      const html = await articleResponse(source);
+      const html = await articleResponse(source, traceId);
       if (html) {
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         response.end(html);

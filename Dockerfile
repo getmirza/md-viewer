@@ -14,7 +14,7 @@ WORKDIR /app
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
-COPY server.mjs ./server.mjs
+COPY server.mjs trace.mjs ./
 
 EXPOSE 80
 CMD ["node", "server.mjs"]
