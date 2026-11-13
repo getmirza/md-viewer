@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { handlePages, log, metrics } from './pages.mjs';
+import { CSP, handlePages, log, metrics } from './pages.mjs';
 import { escapeHtml, sanitizeMarkdown, titleFromMarkdown } from './render.mjs';
 import { PageStore } from './store.mjs';
 
@@ -76,7 +76,7 @@ export async function handleRequest(request, response) {
     if (source && crawlerPattern.test(request.headers['user-agent'] || '')) {
       const html = await articleResponse(source, traceId);
       if (html) {
-        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': CSP.page });
         response.end(html);
         return;
       }

@@ -18,7 +18,9 @@ function isAllowedUrl(raw) {
     // Viewer has no Media API credentials — it only fetches the given URL.
     // Accept Media HTTPS URLs (and other uln.me hosts). Reject bare storage
     // credential leaks when possible by preferring media.uln.me.
-    return u.hostname === 'getmirza.ir' || u.hostname.endsWith('.getmirza.ir');
+    if (!(u.hostname === 'getmirza.ir' || u.hostname.endsWith('.getmirza.ir'))) return false;
+    // Anonymous shared pages are only shown by the script-free server views (/view/p, /view/pub).
+    return !/^\/view\/(api|pub|p)(\/|$)/.test(u.pathname);
   } catch {
     return false;
   }

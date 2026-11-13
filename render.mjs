@@ -15,9 +15,10 @@ const schema = {
   // Keep heading ids readable (#new) instead of GitHub's "user-content-" prefix,
   // so in-page links written by authors keep working.
   clobberPrefix: '',
+  // These pages run no scripts (CSP), and 'name' is removed anyway to rule out DOM clobbering.
   attributes: {
     ...defaultSchema.attributes,
-    '*': [...(defaultSchema.attributes['*'] || []), 'dir'],
+    '*': [...(defaultSchema.attributes['*'] || []).filter((a) => a !== 'name'), 'dir'],
     code: [...(defaultSchema.attributes.code || []), ['className', /^language-/]],
   },
 };
@@ -32,6 +33,17 @@ const processor = unified()
 
 export function sanitizeMarkdown(markdown) {
   return String(processor.processSync(markdown));
+}
+
+// Versions never change, so a rendered page can be cached by (page, version).
+const cache = new Map();
+const CACHE_MAX = 200;
+export function cachedPage(key, render) {
+  if (cache.has(key)) return cache.get(key);
+  const html = render();
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(key, html);
+  return html;
 }
 
 export function escapeHtml(value) {

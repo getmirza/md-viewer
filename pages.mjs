@@ -11,8 +11,8 @@
 //   GET    /pub/:view/raw                    the HTML itself, with CSP sandbox (no scripts)
 import { timingSafeEqual } from 'node:crypto';
 
-import { renderMarkdownPage, renderPublishedShell, sanitizeMarkdown, titleFromHtml, titleFromMarkdown } from './render.mjs';
-import { Forbidden, NotFound, pageRef } from './store.mjs';
+import { cachedPage, renderMarkdownPage, renderPublishedShell, sanitizeMarkdown, titleFromHtml, titleFromMarkdown } from './render.mjs';
+import { Forbidden, NotFound, TooManyVersions, pageRef } from './store.mjs';
 
 export const LIMITS = {
   md: Number(process.env.MDV_MAX_MD_BYTES || 1024 * 1024),
@@ -23,7 +23,7 @@ export const LIMITS = {
 
 const BASE = process.env.MDV_BASE_PATH ?? '/view';
 
-const CSP = {
+export const CSP = {
   page: "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   shell: "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   raw: "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -51,14 +51,18 @@ export function clientIp(request) {
   // Traefik appends the real peer address as the last X-Forwarded-For entry;
   // earlier entries are client-controlled, so they are ignored.
   const xff = String(request.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-  return xff.at(-1) || request.socket?.remoteAddress || 'unknown';
+  const ip = xff.at(-1) || request.socket?.remoteAddress || 'unknown';
+  // One bucket per IPv6 /64, so rotating addresses inside one network does not help.
+  return ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip;
 }
 export function allow(ip, kind, now = Date.now()) {
   const minute = Math.floor(now / 60000);
   const key = `${kind}:${ip}`;
   const entry = windows.get(key);
   if (!entry || entry.minute !== minute) {
-    if (windows.size > 50000) windows.clear();
+    if (windows.size > 50000) {
+      for (const [k, v] of windows) if (v.minute !== minute) windows.delete(k); // drop expired only
+    }
     windows.set(key, { minute, count: 1 });
     return true;
   }
@@ -228,7 +232,7 @@ export async function handlePages(request, response, { store, traceId }) {
     const { meta, content, version } = await store.get(viewCode, url.searchParams.get('v'));
     if (a === 'p') {
       if (meta.kind !== 'md') throw new NotFound();
-      send(response, 200, renderMarkdownPage(content, { title: meta.title }), { 'content-security-policy': CSP.page });
+      send(response, 200, cachedPage(`${viewCode}:${version}`, () => renderMarkdownPage(content, { title: meta.title })), { 'content-security-policy': CSP.page });
     } else if (c === 'raw' && parts.length === 3) {
       if (meta.kind !== 'html') throw new NotFound();
       send(response, 200, content, { 'content-security-policy': CSP.raw, 'x-frame-options': 'SAMEORIGIN' });
@@ -248,6 +252,7 @@ export async function handlePages(request, response, { store, traceId }) {
     if (error instanceof HttpError) ({ status, reason } = error);
     else if (error instanceof NotFound) [status, reason] = [404, 'not_found'];
     else if (error instanceof Forbidden) [status, reason] = [403, 'edit_code_invalid'];
+    else if (error instanceof TooManyVersions) [status, reason] = [409, 'too_many_versions'];
     if (status === 403) metrics.forbidden_total += 1;
     if (status >= 500) metrics.errors_total += 1;
     if (!response.headersSent) send(response, status, { error: reason, trace_id: traceId });

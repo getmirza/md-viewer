@@ -71,9 +71,9 @@ function DirectionalOrderedList({ node, children, ...props }) {
 }
 
 // Raw HTML is allowed but filtered by an allow-list (no scripts, handlers, javascript: links).
+// This view runs scripts, so the default id/name "user-content-" prefix stays on (DOM clobbering).
 const sanitizeSchema = {
   ...defaultSchema,
-  clobberPrefix: '',
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes['*'] || []), 'dir'],

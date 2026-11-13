@@ -233,3 +233,22 @@ describe('ready-to-publish HTML pages', () => {
     expect(r.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('review fixes', () => {
+  test('name attribute is dropped (no DOM clobbering)', () => {
+    const html = sanitizeMarkdown('<img name="createElement" src="https://a/b.png"><form name="head"></form>');
+    expect(html).not.toContain('name=');
+  });
+
+  test('lock map is emptied after edits and bad codes take no lock', async () => {
+    const { PageStore } = await import('./store.mjs');
+    const s = new PageStore(dataDir);
+    const { viewCode, editCode } = await s.create({ kind: 'md', content: 'a', title: 't' });
+    await Promise.all([1, 2, 3].map((i) => s.update(viewCode, editCode, { content: `v${i}` })));
+    expect(s.locks.size).toBe(0);
+    expect((await s.readMeta(viewCode)).versions.map((v) => v.n)).toEqual([1, 2, 3, 4]);
+    await s.remove('x'.repeat(40), editCode).catch(() => {});
+    await s.remove('../../etc/passwd', editCode).catch(() => {});
+    expect(s.locks.size).toBe(0);
+  });
+});

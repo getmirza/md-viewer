@@ -23,6 +23,8 @@ export function pageRef(viewCode) {
 
 export class NotFound extends Error {}
 export class Forbidden extends Error {}
+export class TooManyVersions extends Error {}
+export const MAX_VERSIONS = Number(process.env.MDV_MAX_VERSIONS || 200);
 
 export class PageStore {
   constructor(dataDir) {
@@ -36,13 +38,15 @@ export class PageStore {
   }
 
   async withLock(viewCode, fn) {
+    this.dir(viewCode); // validate before taking a lock entry
     const prev = this.locks.get(viewCode) || Promise.resolve();
     const next = prev.then(fn, fn);
-    this.locks.set(viewCode, next.catch(() => {}));
+    const settled = next.catch(() => {});
+    this.locks.set(viewCode, settled);
     try {
       return await next;
     } finally {
-      if (this.locks.get(viewCode) === next) this.locks.delete(viewCode);
+      if (this.locks.get(viewCode) === settled) this.locks.delete(viewCode);
     }
   }
 
@@ -82,7 +86,13 @@ export class PageStore {
     const meta = await this.readMeta(viewCode);
     const n = version ? Number(version) : meta.current;
     if (!meta.versions.some((v) => v.n === n)) throw new NotFound();
-    const content = await readFile(join(this.dir(viewCode), `v${n}.${meta.kind}`), 'utf8');
+    let content;
+    try {
+      content = await readFile(join(this.dir(viewCode), `v${n}.${meta.kind}`), 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') throw new NotFound(); // deleted meanwhile
+      throw error;
+    }
     return { meta, content, version: n };
   }
 
@@ -90,6 +100,7 @@ export class PageStore {
     return this.withLock(viewCode, async () => {
       const meta = await this.readMeta(viewCode);
       this.checkEdit(meta, editCode);
+      if (meta.versions.length >= MAX_VERSIONS) throw new TooManyVersions();
       const n = Math.max(...meta.versions.map((v) => v.n)) + 1;
       await writeFile(join(this.dir(viewCode), `v${n}.${meta.kind}`), content);
       meta.versions.push({ n, at: new Date().toISOString(), size: Buffer.byteLength(content) });
