@@ -2,6 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { franc } from 'franc-min';
 import Box from '@mui/material/Box';
 
@@ -68,6 +69,17 @@ function DirectionalOrderedList({ node, children, ...props }) {
     </ol>
   );
 }
+
+// Raw HTML is allowed but filtered by an allow-list (no scripts, handlers, javascript: links).
+// This view runs scripts, so the default id/name "user-content-" prefix stays on (DOM clobbering).
+const sanitizeSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    '*': [...(defaultSchema.attributes['*'] || []), 'dir'],
+    code: [...(defaultSchema.attributes.code || []), ['className', /^language-/]],
+  },
+};
 
 export function MarkdownRenderer({ content, baseUrl, dirMode = 'auto' }) {
   const forceDir = dirMode === 'rtl' || dirMode === 'ltr' ? dirMode : null;
@@ -190,7 +202,7 @@ export function MarkdownRenderer({ content, baseUrl, dirMode = 'auto' }) {
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeHighlight]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeHighlight]}
         components={components}
       >
         {content}

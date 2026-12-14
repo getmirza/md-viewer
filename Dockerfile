@@ -14,7 +14,10 @@ WORKDIR /app
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
-COPY server.mjs trace.mjs ./
+COPY server.mjs trace.mjs pages.mjs render.mjs store.mjs ./
+RUN mkdir -p /data/pages && chown -R node:node /data
+VOLUME /data
+ENV MDV_DATA_DIR=/data/pages
 
 EXPOSE 80
 CMD ["node", "server.mjs"]
